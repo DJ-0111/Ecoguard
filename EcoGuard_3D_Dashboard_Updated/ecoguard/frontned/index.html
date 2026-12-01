@@ -1,0 +1,296 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EcoGuard | Smart Environment</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <!-- Navigation -->
+    <header class="navbar">
+        <a class="logo" href="#">🌿 EcoGuard</a>
+
+        <nav>
+            <a href="#home">Home</a>
+            <a href="#modules">Modules</a>
+            <a href="#complaints">Complaints</a>
+            <a href="#about">About</a>
+            <a href="#contact">Contact</a>
+        </nav>
+
+        <div class="account-actions">
+            <button type="button" class="account-link" id="openLoginButton">Log in</button>
+            <button type="button" class="nav-button account-signup" id="openSignupButton">Sign up</button>
+            <span class="account-greeting" id="accountGreeting" hidden></span>
+            <button type="button" class="account-link" id="logoutButton" hidden>Log out</button>
+        </div>
+    </header>
+
+    <!-- Hero Section -->
+    <section class="hero" id="home">
+        <div class="hero-content">
+            <span class="tag">SMART ENVIRONMENTAL SOLUTIONS</span>
+
+            <h1>
+                Protect Our Planet.<br>
+                <span>Monitor Our Future.</span>
+            </h1>
+
+            <p>
+                EcoGuard is a smart environmental management
+                platform designed to monitor pollution,
+                manage complaints and promote a greener future.
+            </p>
+
+            <div class="hero-actions"><a href="#monitoring" class="main-button">View Dashboard →</a><a href="#complaints" class="secondary-button">Report Pollution</a></div>
+        </div>
+
+        <div class="hero-visual earth-stage" aria-label="Animated 3D Earth illustration">
+            <div class="earth-orbit orbit-one"></div><div class="earth-orbit orbit-two"></div>
+            <div class="earth-globe" role="img" aria-label="Glowing rotating Earth with stylized continents">
+                <span class="earth-land continent-north-america"></span><span class="earth-land continent-south-america"></span>
+                <span class="earth-land continent-europe"></span><span class="earth-land continent-africa"></span>
+                <span class="earth-land continent-asia"></span><span class="earth-land continent-australia"></span>
+                <span class="earth-city-lights"></span>
+            </div>
+            <span class="earth-marker marker-europe">90</span><span class="earth-marker marker-india">78</span><span class="earth-marker marker-asia">132</span>
+            <span class="earth-satellite">✦</span>
+            <div class="earth-data-card"><span><i></i> LOCATION AQI · US SCALE</span><strong><b id="heroAqiValue">--</b> <small>AQI</small></strong><p id="heroAqiState">Allow location to load current data</p><a id="environmentMapLink" href="#monitoring" target="_blank" rel="noopener noreferrer" hidden>View location ↗</a></div>
+            <span class="earth-caption">ONE PLANET · ONE FUTURE</span>
+        </div>
+    </section>
+
+    <!-- Location-based AQI/weather plus other illustrative dashboard readings -->
+    <section class="monitor-section" id="monitoring">
+      <div class="monitor-heading"><div><span class="eyebrow">ECOSYSTEM OVERVIEW</span><h2>Environmental Monitoring</h2><p id="environmentLocation">Allow location to fetch local data. Coordinates are sent to Open-Meteo.</p></div><div class="environment-controls"><button type="button" class="live-pill environment-refresh" id="refreshEnvironmentButton"><i></i> Refresh my local data</button><span id="environmentStatus" class="environment-status" role="status" aria-live="polite">Browser location permission is needed.</span></div></div>
+      <div class="metric-grid">
+        <article class="metric-card air-card"><div class="metric-top"><span>🌫️ LOCAL AIR QUALITY · US AQI</span><span class="metric-dot"></span></div><div class="metric-value"><strong id="aqiValue">--</strong><small>AQI</small></div><div class="metric-state" id="aqiState">Waiting for location permission</div><div class="meter"><span id="aqiMeter" style="width:0%"></span></div><small class="metric-foot">Model estimate · Not a street-level sensor</small></article>
+        <article class="metric-card water-card"><div class="metric-top"><span>🌡️ CURRENT TEMPERATURE</span><span class="metric-dot"></span></div><div class="metric-value"><strong id="temperatureValue">--</strong><small>°C</small></div><div class="metric-state" id="temperatureState">Waiting for local weather</div><div class="meter"><span id="temperatureMeter" style="width:0%"></span></div><small class="metric-foot">Current weather model estimate</small></article>
+        <article class="metric-card noise-card"><div class="metric-top"><span>🔊 NOISE LEVEL</span><span class="metric-dot"></span></div><div class="metric-value"><strong id="noiseValue">54</strong><small>dB</small></div><div class="metric-state">Ambient sound · Sample reading</div><div class="meter"><span id="noiseMeter" style="width:54%"></span></div><small class="metric-foot">Illustrative value · Not a live sensor</small></article>
+        <article class="metric-card waste-card"><div class="metric-top"><span>♻️ WASTE REPORTS</span><span class="metric-dot"></span></div><div class="metric-value"><strong id="wasteValue">24</strong><small>reports</small></div><div class="metric-state">Example monthly reports</div><div class="meter"><span style="width:62%"></span></div><small class="metric-foot">Demo statistic</small></article>
+      </div>
+      <div class="dashboard-grid">
+        <article class="dash-panel chart-panel"><div class="panel-heading"><div><span class="eyebrow">AIR QUALITY TREND</span><h3>Pollution overview</h3></div><span class="sample-tag">SAMPLE DATA</span></div>
+          <div class="chart-legend"><span><i class="legend-air"></i> AQI</span><span><i class="legend-water"></i> Water score</span></div>
+          <svg class="trend-chart" viewBox="0 0 640 220" role="img" aria-label="Illustrative line chart showing sample AQI and water quality trends"><defs><linearGradient id="areaAqi" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#51e69a" stop-opacity=".28"/><stop offset="1" stop-color="#51e69a" stop-opacity="0"/></linearGradient></defs><g class="chart-grid"><path d="M45 25H620M45 65H620M45 105H620M45 145H620M45 185H620"/></g><path class="chart-area" d="M45 122 L125 104 L205 128 L285 76 L365 92 L445 58 L525 82 L610 42 L610 185 L45 185Z"/><path class="chart-line air-line" d="M45 122 L125 104 L205 128 L285 76 L365 92 L445 58 L525 82 L610 42"/><path class="chart-line water-line" d="M45 82 L125 90 L205 72 L285 96 L365 66 L445 78 L525 55 L610 68"/><g class="chart-labels"><text x="45" y="208">MON</text><text x="125" y="208">TUE</text><text x="205" y="208">WED</text><text x="285" y="208">THU</text><text x="365" y="208">FRI</text><text x="445" y="208">SAT</text><text x="525" y="208">SUN</text></g></svg>
+        </article>
+        <article class="dash-panel complaint-panel"><div class="panel-heading"><div><span class="eyebrow">COMMUNITY ACTION</span><h3>Complaint statistics</h3></div><span class="sample-tag">THIS BROWSER</span></div><div class="complaint-ring" id="complaintRing"><div><strong id="dashComplaintTotal">0</strong><small>SUBMITTED</small></div></div><div class="complaint-breakdown"><div><span><i class="status-pending"></i> Pending</span><strong id="dashPending">0</strong></div><div><span><i class="status-resolved"></i> Resolved</span><strong id="dashResolved">0</strong></div></div><a href="#complaints" class="report-link">Report an issue <b>↗</b></a></article>
+      </div>
+      <div class="monitor-footnote">AQI and temperature use location-based Open-Meteo model data (CAMS AQI forecast), not a nearby physical sensor. Noise, waste totals, trend chart, and globe markers are illustrative demo data. <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noopener noreferrer">Data source & attribution: Open-Meteo / CAMS</a>.</div>
+    </section>
+
+    <!-- Modules -->
+    <section class="modules" id="modules">
+        <div class="section-heading">
+            <span>OUR SERVICES</span>
+            <h2>Explore EcoGuard</h2>
+            <p>One platform for environmental management.</p>
+        </div>
+
+        <div class="module-grid">
+
+            <div class="module-card">
+                <div class="module-icon">🌫️</div>
+                <h3>Air Pollution</h3>
+                <p>View air quality records and AQI information.</p>
+                <button type="button" class="module-open" aria-controls="moduleWorkspace">Open module <span>↗</span></button>
+            </div>
+
+            <div class="module-card">
+                <div class="module-icon">💧</div>
+                <h3>Water Pollution</h3>
+                <p>Report water pollution and maintain records.</p>
+                <button type="button" class="module-open" aria-controls="moduleWorkspace">Open module <span>↗</span></button>
+            </div>
+
+            <div class="module-card">
+                <div class="module-icon">🔊</div>
+                <h3>Noise Pollution</h3>
+                <p>Maintain noise readings and location reports.</p>
+                <button type="button" class="module-open" aria-controls="moduleWorkspace">Open module <span>↗</span></button>
+            </div>
+
+            <div class="module-card">
+                <div class="module-icon">🗑️</div>
+                <h3>Garbage Management</h3>
+                <p>Submit garbage complaints and track their status.</p>
+                <button type="button" class="module-open" aria-controls="moduleWorkspace">Open module <span>↗</span></button>
+            </div>
+
+            <div class="module-card">
+                <div class="module-icon">🌳</div>
+                <h3>Tree Plantation</h3>
+                <p>Maintain plantation and tree records.</p>
+                <button type="button" class="module-open" aria-controls="moduleWorkspace">Open module <span>↗</span></button>
+            </div>
+
+            <div class="module-card">
+                <div class="module-icon">📊</div>
+                <h3>Admin Dashboard</h3>
+                <p>Manage environmental reports and complaints.</p>
+                <button type="button" class="module-open" aria-controls="moduleWorkspace">Open module <span>↗</span></button>
+            </div>
+
+        </div>
+        <section class="module-workspace" id="moduleWorkspace" aria-live="polite" aria-label="Selected environmental module">
+            <div class="module-workspace-empty"><span class="eyebrow">YOUR ECOGUARD WORKSPACE</span><h3>Select a module to explore</h3><p>Choose any module above. Its dashboard and actions will open here without leaving this page.</p></div>
+        </section>
+    </section>
+
+
+    <!-- Complaint Registration -->
+    <section class="complaints" id="complaints">
+        <div class="section-heading">
+            <span>RAISE YOUR VOICE</span>
+            <h2>Report an Environmental Complaint</h2>
+            <p>Tell us about an environmental issue in your area.</p>
+        </div>
+
+        <div class="complaint-layout">
+            <form class="complaint-form" id="complaintForm">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="complaintName">Your Name *</label>
+                        <input type="text" id="complaintName" name="name"
+                               placeholder="Enter your name" maxlength="60" required>
+                    </div>
+                </div>
+
+                <div class="form-row otp-row">
+                    <div class="form-group">
+                        <label for="complaintPhone">Mobile Number *</label>
+                        <input type="tel" id="complaintPhone" name="phone"
+                               placeholder="+91 9876543210" autocomplete="tel"
+                               inputmode="tel" maxlength="16" required>
+                        <button class="otp-action" type="button" id="sendOtpButton">Send OTP</button>
+                    </div>
+                    <div class="form-group">
+                        <label for="otpCode">Enter SMS OTP *</label>
+                        <input type="text" id="otpCode" name="otp"
+                               placeholder="6-digit OTP" inputmode="numeric"
+                               pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+                        <button class="otp-action otp-verify" type="button" id="verifyOtpButton" disabled>Verify OTP</button>
+                    </div>
+                </div>
+                <p class="otp-status" id="otpStatus" role="status" aria-live="polite">Enter your mobile number with country code, then request an OTP.</p>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="complaintCategory">Complaint Type *</label>
+                        <select id="complaintCategory" name="category" required>
+                            <option value="">Select complaint type</option>
+                            <option>Air Pollution</option>
+                            <option>Water Pollution</option>
+                            <option>Noise Pollution</option>
+                            <option>Garbage Management</option>
+                            <option>Other Environmental Issue</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="complaintLocation">Location *</label>
+                        <input type="text" id="complaintLocation" name="location"
+                               placeholder="Area, city or nearby landmark" maxlength="120" required>
+                        <button class="otp-action location-action" type="button" id="getLocationButton">📍 Use my current location</button>
+                        <p class="location-status" id="locationStatus" role="status" aria-live="polite">Add a landmark or use GPS so the cleanup team can find the spot.</p>
+                        <input type="hidden" id="complaintLatitude" name="latitude">
+                        <input type="hidden" id="complaintLongitude" name="longitude">
+                    </div>
+                </div>
+
+                <div class="form-group photo-upload-group">
+                    <label for="complaintPhoto">Photo of the issue <span id="photoRequiredHint">(required for garbage reports)</span></label>
+                    <input type="file" id="complaintPhoto" name="photo" accept="image/*" capture="environment">
+                    <p class="location-status">Take a photo or choose one from your device. The image is resized before upload.</p>
+                    <div class="photo-preview-wrap" id="photoPreviewWrap" hidden><img id="photoPreview" alt="Preview of your report photo"><button type="button" id="removePhotoButton" class="clear-complaints">Remove photo</button></div>
+                </div>
+
+                <div class="form-group">
+                    <label for="complaintDescription">Complaint Description *</label>
+                    <textarea id="complaintDescription" name="description"
+                              placeholder="Describe the environmental issue..." rows="5"
+                              maxlength="1000" required></textarea>
+                </div>
+
+                <button class="complaint-submit" id="submitComplaintButton" type="submit" disabled>Verify mobile number first</button>
+                <p class="form-note">SMS verification is required. Reports are sent to the EcoGuard server for the cleanup team.</p>
+                <p class="complaint-feedback" id="complaintFeedback" role="status" aria-live="polite"></p>
+            </form>
+
+            <aside class="complaint-info">
+                <div class="complaint-info-icon">🌱</div>
+                <h3>Your Report Matters</h3>
+                <p>Every report helps bring attention to environmental problems and encourages action in our communities.</p>
+                <div class="complaint-stat">
+                    <strong id="complaintTotal">0</strong>
+                    <span>Complaints submitted on this browser</span>
+                </div>
+                <div class="complaint-stat">
+                    <strong id="complaintPending">0</strong>
+                    <span>Pending reports</span>
+                </div>
+            </aside>
+        </div>
+
+        <div class="complaint-list-wrap">
+            <div class="complaint-list-heading">
+                <div>
+                    <h3>My Submitted Complaints</h3>
+                    <p>Records saved on this device</p>
+                </div>
+                <button type="button" class="clear-complaints" id="clearComplaints">Clear My Records</button>
+            </div>
+            <div id="complaintList" class="complaint-list">
+                <p class="empty-complaints">No complaints submitted yet.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- About -->
+    <section class="about" id="about">
+        <span>OUR MISSION</span>
+        <h2>Technology for a Greener Tomorrow 🌱</h2>
+        <p>
+            Our mission is to use technology to improve
+            environmental awareness, encourage public
+            participation and support pollution management.
+        </p>
+    </section>
+
+    <!-- Footer -->
+    <footer id="contact">
+        <h2>🌿 EcoGuard</h2>
+        <p>Save Environment, Save Future.</p>
+        <p>© 2026 EcoGuard | B.Tech CSE Project</p>
+    </footer>
+
+    <dialog class="auth-dialog" id="authDialog" aria-labelledby="authDialogTitle">
+        <div class="auth-dialog-inner">
+            <button type="button" class="auth-close" id="closeAuthDialog" aria-label="Close">×</button>
+            <span class="eyebrow">YOUR ECOGUARD ACCOUNT</span>
+            <h2 id="authDialogTitle">Welcome back</h2>
+            <p class="auth-intro">Sign in to verify your phone and send environmental reports.</p>
+            <div class="auth-tabs" role="tablist" aria-label="Account access">
+                <button type="button" id="loginTab" class="is-active" role="tab" aria-selected="true">Log in</button>
+                <button type="button" id="signupTab" role="tab" aria-selected="false">Sign up</button>
+            </div>
+            <form id="loginForm" class="auth-form">
+                <label for="loginEmail">Email</label><input id="loginEmail" type="email" autocomplete="email" required maxlength="254">
+                <label for="loginPassword">Password</label><input id="loginPassword" type="password" autocomplete="current-password" required maxlength="128">
+                <button class="main-button auth-submit" type="submit">Log in</button>
+            </form>
+            <form id="signupForm" class="auth-form" hidden>
+                <label for="signupName">Your name</label><input id="signupName" type="text" autocomplete="name" required maxlength="60">
+                <label for="signupEmail">Email</label><input id="signupEmail" type="email" autocomplete="email" required maxlength="254">
+                <label for="signupPassword">Password <small>(at least 8 characters)</small></label><input id="signupPassword" type="password" autocomplete="new-password" required minlength="8" maxlength="128">
+                <button class="main-button auth-submit" type="submit">Create account</button>
+            </form>
+            <p class="auth-feedback" id="authFeedback" role="status" aria-live="polite"></p>
+        </div>
+    </dialog>
+
+    <script src="script.js"></script>
+</body>
+</html>
