@@ -66,7 +66,10 @@ document.addEventListener("DOMContentLoaded", function () {
             });
             const contentType = response.headers.get("content-type") || "";
             if (!contentType.includes("application/json")) {
-                throw new Error(`Auth API returned a non-JSON response (HTTP ${response.status}). Stop the EcoGuard server and restart it with npm start, then refresh this page.`);
+                if (response.status === 404) {
+                    throw new Error("Signup/login API nahi mila. VS Code Live Server band karke backend/START_ECOGUARD.bat chalao, phir http://localhost:3000 kholo.");
+                }
+                throw new Error(`Auth API returned a non-JSON response (HTTP ${response.status}). Start EcoGuard from its backend folder and open http://localhost:3000.`);
             }
             const data = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(data.error || `Could not authenticate (HTTP ${response.status}). Please try again.`);
@@ -118,17 +121,61 @@ document.addEventListener("DOMContentLoaded", function () {
         return "Hazardous";
     }
 
+    async function getLocationName(latitude, longitude) {
+        const url = new URL("https://api.bigdatacloud.net/data/reverse-geocode-client");
+        url.search = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude), localityLanguage: "en" });
+        const response = await fetch(url);
+        if (!response.ok) throw new Error("Could not look up the location name.");
+        const place = await response.json();
+        const locality = place.locality || place.city || place.localityInfo?.administrative?.find(item => item.adminLevel === 8)?.name;
+        return [locality, place.principalSubdivision, place.countryName].filter(Boolean).filter((part, index, all) => all.indexOf(part) === index).join(", ");
+    }
+
+    async function fetchEnvironmentDirectly(latitude, longitude) {
+        const coordinates = { latitude: String(latitude), longitude: String(longitude) };
+        const weatherUrl = new URL("https://api.open-meteo.com/v1/forecast");
+        weatherUrl.search = new URLSearchParams({ ...coordinates, current: "temperature_2m,relative_humidity_2m,apparent_temperature", timezone: "auto" });
+        const airUrl = new URL("https://air-quality-api.open-meteo.com/v1/air-quality");
+        airUrl.search = new URLSearchParams({ ...coordinates, current: "us_aqi", timezone: "auto", domains: "auto" });
+        const [weatherResponse, airResponse] = await Promise.all([fetch(weatherUrl), fetch(airUrl)]);
+        if (!weatherResponse.ok || !airResponse.ok) throw new Error("Open-Meteo data is unavailable. Try refreshing in a moment.");
+        const [weather, air] = await Promise.all([weatherResponse.json(), airResponse.json()]);
+        if (!weather.current || !air.current || !Number.isFinite(air.current.us_aqi) || !Number.isFinite(weather.current.temperature_2m)) {
+            throw new Error("Current AQI or temperature is unavailable for this location.");
+        }
+        return {
+            latitude, longitude,
+            locationLabel: `${latitude.toFixed(4)}°, ${longitude.toFixed(4)}°`,
+            aqi: air.current.us_aqi,
+            temperature: weather.current.temperature_2m,
+            apparentTemperature: weather.current.apparent_temperature,
+            humidity: weather.current.relative_humidity_2m,
+            observedAt: air.current.time || weather.current.time,
+            timezone: weather.timezone
+        };
+    }
+
     async function loadEnvironmentAt(latitude, longitude) {
         environmentStatus.textContent = "Fetching nearby AQI and weather model data…";
         environmentStatus.classList.remove("is-error");
         const query = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude) });
         const response = await fetch(`/api/environment/current?${query}`);
-        const data = await response.json().catch(() => ({}));
+        let data;
         if (response.status === 404) {
-            throw new Error("This page is connected to an old/static server. Stop Live Server, start backend/START_ECOGUARD.bat, then open http://localhost:3000.");
+            data = await fetchEnvironmentDirectly(latitude, longitude);
+        } else {
+            data = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(data.error || `Environmental data unavailable (HTTP ${response.status}).`);
         }
-        if (!response.ok) throw new Error(data.error || `Environmental data unavailable (HTTP ${response.status}).`);
         environmentReading = data;
+
+        let locationLabel = data.locationLabel;
+        try {
+            locationLabel = await getLocationName(latitude, longitude) || locationLabel;
+        } catch (error) {
+            // Keep the coordinates from the weather response if reverse geocoding is unavailable.
+        }
+        data.locationLabel = locationLabel;
 
         const aqi = Math.round(data.aqi);
         const aqiState = `${describeAqi(aqi)} · model estimate · US AQI`;
