@@ -67,9 +67,9 @@ document.addEventListener("DOMContentLoaded", function () {
             const contentType = response.headers.get("content-type") || "";
             if (!contentType.includes("application/json")) {
                 if (response.status === 404) {
-                    throw new Error("Signup/login API nahi mila. VS Code Live Server band karke backend/START_ECOGUARD.bat chalao, phir http://localhost:3000 kholo.");
+                    throw new Error("Signup/login API nahi mila. backend/START_ECOGUARD.bat chalao, phir http://localhost:3001 kholo.");
                 }
-                throw new Error(`Auth API returned a non-JSON response (HTTP ${response.status}). Start EcoGuard from its backend folder and open http://localhost:3000.`);
+                throw new Error(`Auth API returned a non-JSON response (HTTP ${response.status}). Start EcoGuard from its backend folder and open http://localhost:3001.`);
             }
             const data = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(data.error || `Could not authenticate (HTTP ${response.status}). Please try again.`);
