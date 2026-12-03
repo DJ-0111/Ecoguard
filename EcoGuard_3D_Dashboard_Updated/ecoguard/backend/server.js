@@ -10,7 +10,7 @@ const crypto = require("crypto");
 const { promisify } = require("util");
 
 const app = express();
-const PORT = Number(process.env.PORT || 3000);
+const PORT = Number(process.env.PORT || 3001);
 app.set("trust proxy", 1);
 
 app.use(helmet({ contentSecurityPolicy: false }));
@@ -422,8 +422,9 @@ app.post("/api/otp/verify", requireAuth, otpLimiter, async (req, res) => {
     }
 });
 
-// Serve the existing front-end.
-const frontendPath = path.join(__dirname, "..", "frontned");
+// Serve the existing front-end. Keep the old misspelled URL as an alias so
+// bookmarks using /frontned still load the application from this API server.
+const frontendPath = path.join(__dirname, "..", "frontend");
 app.use("/frontned", express.static(frontendPath));
 app.use(express.static(frontendPath));
 

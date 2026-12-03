@@ -8,7 +8,7 @@ The complaint form uses Twilio Verify for real SMS OTP delivery and verification
 
 Use the included `START_ECOGUARD.bat` on Windows, or follow the manual steps below. The correct website address is:
 
-**http://localhost:3000**
+**http://localhost:3001**
 
 ## A. One-time setup
 
@@ -24,14 +24,14 @@ TWILIO_ACCOUNT_SID=AC_your_real_account_sid
 TWILIO_AUTH_TOKEN=your_real_auth_token
 TWILIO_VERIFY_SERVICE_SID=VA_your_real_verify_service_sid
 TEAM_ACCESS_KEY=replace_with_a_long_random_team_key
-PORT=3000
+PORT=3001
 ```
 
 Do not share `.env` or upload it publicly. The sample `AC...` / `VA...` values are placeholders and will not work.
 
 ## B. Start on Windows (easiest)
 
-Double-click `START_ECOGUARD.bat`. It installs packages (first run), starts the backend, and opens the browser at `http://localhost:3000`.
+Double-click `START_ECOGUARD.bat`. It installs packages (first run), starts the backend, and opens the browser at `http://localhost:3001`.
 
 ## C. Start manually
 
@@ -42,7 +42,7 @@ npm install
 npm start
 ```
 
-Keep the terminal running and open **http://localhost:3000** in Chrome. Do not open `frontned/index.html` directly and do not use Live Server.
+Keep the terminal running and open **http://localhost:3001** in Chrome. Do not open an HTML file directly and do not use Live Server; it cannot provide the signup/login or SMS API.
 
 ## D. Test
 
