@@ -10,7 +10,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const loginForm = document.getElementById("loginForm");
     const signupForm = document.getElementById("signupForm");
     let currentUser = null;
-    const authApiBase = `${window.location.protocol}//127.0.0.1:3001`;
+    const authApiBase = "";
 
     function showAuthTab(tab) {
         const isSignup = tab === "signup";
