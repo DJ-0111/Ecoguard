@@ -10,6 +10,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const loginForm = document.getElementById("loginForm");
     const signupForm = document.getElementById("signupForm");
     let currentUser = null;
+    const authApiBase = `${window.location.protocol}//127.0.0.1:3001`;
 
     function showAuthTab(tab) {
         const isSignup = tab === "signup";
@@ -59,9 +60,10 @@ document.addEventListener("DOMContentLoaded", function () {
         authFeedback.textContent = "Please wait…";
         authFeedback.classList.remove("is-error");
         try {
-            const response = await fetch(`http://127.0.0.1:3001${endpoint}`, {
+            const response = await fetch(`${authApiBase}${endpoint}`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
+                credentials: "include",
                 body: JSON.stringify(payload)
             });
             const contentType = response.headers.get("content-type") || "";
@@ -106,7 +108,7 @@ document.addEventListener("DOMContentLoaded", function () {
         setCurrentUser(null);
     });
 
-    fetch("/api/auth/me").then(response => response.json()).then(data => setCurrentUser(data.user || null)).catch(() => {});
+    fetch(`${authApiBase}/api/auth/me`, { credentials: "include" }).then(response => response.json()).then(data => setCurrentUser(data.user || null)).catch(() => {});
 
     const environmentStatus = document.getElementById("environmentStatus");
     const environmentRefreshButton = document.getElementById("refreshEnvironmentButton");

@@ -14,6 +14,22 @@ const PORT = Number(process.env.PORT || 3001);
 app.set("trust proxy", 1);
 
 app.use(helmet({ contentSecurityPolicy: false }));
+// The project can be previewed with VS Code Live Server (port 3000) while
+// its API runs on port 3001. Allow that local preview to use the API and its
+// HttpOnly session cookie; production requests stay same-origin.
+app.use((req, res, next) => {
+    const origin = req.get("origin");
+    const localPreview = origin && /^http:\/\/(localhost|127\.0\.0\.1):3000$/.test(origin);
+    if (localPreview) {
+        res.set("Access-Control-Allow-Origin", origin);
+        res.set("Access-Control-Allow-Credentials", "true");
+        res.set("Vary", "Origin");
+        res.set("Access-Control-Allow-Headers", "Content-Type, X-Team-Key");
+        res.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+        if (req.method === "OPTIONS") return res.sendStatus(204);
+    }
+    next();
+});
 app.use(express.json({ limit: "650kb" }));
 
 const dataDirectory = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, "data");
