@@ -59,7 +59,7 @@ document.addEventListener("DOMContentLoaded", function () {
         authFeedback.textContent = "Please wait…";
         authFeedback.classList.remove("is-error");
         try {
-            const response = await fetch(endpoint, {
+            const response = await fetch(`http://127.0.0.1:3001${endpoint}`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(payload)
