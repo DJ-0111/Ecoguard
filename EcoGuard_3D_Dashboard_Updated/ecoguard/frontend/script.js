@@ -10,7 +10,12 @@ document.addEventListener("DOMContentLoaded", function () {
     const loginForm = document.getElementById("loginForm");
     const signupForm = document.getElementById("signupForm");
     let currentUser = null;
-    const authApiBase = "";
+    // Live Server serves only the page; route its API calls to EcoGuard's backend.
+    // When the backend serves the page itself, keep requests same-origin.
+    const authApiBase = window.location.port === "3000"
+        ? `${window.location.protocol}//127.0.0.1:3002`
+        : window.location.origin;
+    const apiUrl = (path) => `${authApiBase}${path}`;
 
     function showAuthTab(tab) {
         const isSignup = tab === "signup";
@@ -69,9 +74,9 @@ document.addEventListener("DOMContentLoaded", function () {
             const contentType = response.headers.get("content-type") || "";
             if (!contentType.includes("application/json")) {
                 if (response.status === 404) {
-                    throw new Error("Signup/login API nahi mila. backend/START_ECOGUARD.bat chalao, phir http://localhost:3001 kholo.");
+                    throw new Error("Signup/login API nahi mila. EcoGuard backend chala hua hona chahiye (local backend: port 3002).");
                 }
-                throw new Error(`Auth API returned a non-JSON response (HTTP ${response.status}). Start EcoGuard from its backend folder and open http://localhost:3001.`);
+                throw new Error(`Auth API returned a non-JSON response (HTTP ${response.status}). Check that EcoGuard backend is running on port 3002.`);
             }
             const data = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(data.error || `Could not authenticate (HTTP ${response.status}). Please try again.`);
@@ -104,11 +109,11 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
     document.getElementById("logoutButton").addEventListener("click", async () => {
-        try { await fetch("/api/auth/logout", { method: "POST" }); } catch (error) { /* Clear this page's account state regardless. */ }
+        try { await fetch(apiUrl("/api/auth/logout"), { method: "POST", credentials: "include" }); } catch (error) { /* Clear this page's account state regardless. */ }
         setCurrentUser(null);
     });
 
-    fetch(`${authApiBase}/api/auth/me`, { credentials: "include" }).then(response => response.json()).then(data => setCurrentUser(data.user || null)).catch(() => {});
+    fetch(apiUrl("/api/auth/me"), { credentials: "include" }).then(response => response.json()).then(data => setCurrentUser(data.user || null)).catch(() => {});
 
     const environmentStatus = document.getElementById("environmentStatus");
     const environmentRefreshButton = document.getElementById("refreshEnvironmentButton");
@@ -161,7 +166,7 @@ document.addEventListener("DOMContentLoaded", function () {
         environmentStatus.textContent = "Fetching nearby AQI and weather model data…";
         environmentStatus.classList.remove("is-error");
         const query = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude) });
-        const response = await fetch(`/api/environment/current?${query}`);
+        const response = await fetch(apiUrl(`/api/environment/current?${query}`));
         let data;
         if (response.status === 404) {
             data = await fetchEnvironmentDirectly(latitude, longitude);
@@ -309,7 +314,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     teamStatus.classList.remove("is-error");
                     reportList.innerHTML = "";
                     try {
-                        const response = await fetch("/api/team/complaints", { headers: { "x-team-key": accessKey } });
+                        const response = await fetch(apiUrl("/api/team/complaints"), { headers: { "x-team-key": accessKey } });
                         const data = await response.json().catch(() => ({}));
                         if (!response.ok) throw new Error(data.error || "Could not load team reports.");
                         sessionStorage.setItem("ecoguard_team_key", accessKey);
@@ -553,13 +558,14 @@ document.addEventListener("DOMContentLoaded", function () {
     async function callOtpApi(endpoint, payload) {
         let response;
         try {
-            response = await fetch(endpoint, {
+            response = await fetch(apiUrl(endpoint), {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
+                credentials: "include",
                 body: JSON.stringify(payload)
             });
         } catch (networkError) {
-            throw new Error("OTP server is not connected. Stop VS Code Live Server, run 'npm start' in the EcoGuard folder, then open http://localhost:3000.");
+            throw new Error("EcoGuard backend is not connected. Keep the backend running, then reload this page.");
         }
         const data = await response.json().catch(() => ({}));
         if (response.status === 401) openAuth("login");
@@ -673,9 +679,10 @@ document.addEventListener("DOMContentLoaded", function () {
             submitComplaintButton.disabled = true;
             submitComplaintButton.textContent = "Sending report…";
             try {
-                const response = await fetch("/api/complaints", {
+                const response = await fetch(apiUrl("/api/complaints"), {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
+                    credentials: "include",
                     body: JSON.stringify(newComplaint)
                 });
                 const result = await response.json().catch(() => ({}));
