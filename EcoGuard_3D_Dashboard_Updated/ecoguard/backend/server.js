@@ -10,12 +10,12 @@ const crypto = require("crypto");
 const { promisify } = require("util");
 
 const app = express();
-const PORT = Number(process.env.PORT || 3001);
+const PORT = Number(process.env.PORT || 3002);
 app.set("trust proxy", 1);
 
 app.use(helmet({ contentSecurityPolicy: false }));
 // The project can be previewed with VS Code Live Server (port 3000) while
-// its API runs on port 3001. Allow that local preview to use the API and its
+// its API runs on port 3002. Allow that local preview to use the API and its
 // HttpOnly session cookie; production requests stay same-origin.
 app.use((req, res, next) => {
     const origin = req.get("origin");

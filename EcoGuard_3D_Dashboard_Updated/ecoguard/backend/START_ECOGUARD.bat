@@ -6,6 +6,6 @@ if not exist node_modules (
   call npm install
   if errorlevel 1 pause & exit /b 1
 )
-start "EcoGuard Server" cmd /k "cd /d ""%~dp0"" && set PORT=3001 && npm start"
+start "EcoGuard Server" cmd /k "cd /d ""%~dp0"" && set PORT=3002 && npm start"
 timeout /t 3 /nobreak >nul
-start "" http://localhost:3001
+start "" http://localhost:3002

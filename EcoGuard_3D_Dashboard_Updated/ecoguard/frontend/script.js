@@ -710,7 +710,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 renderComplaints();
                 updateDashboardStats();
             } catch (error) {
-                setOtpMessage(error instanceof TypeError ? "EcoGuard server is not connected. Run 'npm start' in the project folder and open http://localhost:3000." : error.message, true);
+                setOtpMessage(error instanceof TypeError ? "EcoGuard server is not connected. Run 'npm start' in the backend folder and open http://localhost:3002." : error.message, true);
                 submitComplaintButton.disabled = false;
                 submitComplaintButton.textContent = "Submit Complaint →";
             }
