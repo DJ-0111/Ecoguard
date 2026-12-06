@@ -60,7 +60,11 @@ const authLimiter = rateLimit({
     message: { error: "Too many login attempts. Please wait and try again." }
 });
 
-app.get("/api/health", (req, res) => res.json({ status: "ok" }));
+app.get("/api/health", (req, res) => res.json({
+    status: "ok",
+    emailOtp: "gmail",
+    emailOtpConfigured: Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD)
+}));
 const environmentLimiter = rateLimit({
     windowMs: 60 * 60 * 1000,
     limit: 60,
