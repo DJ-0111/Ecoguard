@@ -162,21 +162,20 @@
 
                 <div class="form-row otp-row">
                     <div class="form-group">
-                        <label for="complaintPhone">Mobile Number *</label>
-                        <input type="tel" id="complaintPhone" name="phone"
-                               placeholder="+91 9876543210" autocomplete="tel"
-                               inputmode="tel" maxlength="16" required>
-                        <button class="otp-action" type="button" id="sendOtpButton">Send OTP</button>
+                        <label for="complaintEmail">Gmail Address *</label>
+                        <input type="email" id="complaintEmail" name="email"
+                               placeholder="you@gmail.com" autocomplete="email" maxlength="254" required>
+                        <button class="otp-action" type="button" id="sendOtpButton">Send Email OTP</button>
                     </div>
                     <div class="form-group">
-                        <label for="otpCode">Enter SMS OTP *</label>
+                        <label for="otpCode">Enter Email OTP *</label>
                         <input type="text" id="otpCode" name="otp"
                                placeholder="6-digit OTP" inputmode="numeric"
                                pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
                         <button class="otp-action otp-verify" type="button" id="verifyOtpButton" disabled>Verify OTP</button>
                     </div>
                 </div>
-                <p class="otp-status" id="otpStatus" role="status" aria-live="polite">Enter your mobile number with country code, then request an OTP.</p>
+                <p class="otp-status" id="otpStatus" role="status" aria-live="polite">Enter your Gmail address, then request an OTP.</p>
 
                 <div class="form-row">
                     <div class="form-group">
@@ -215,8 +214,8 @@
                               maxlength="1000" required></textarea>
                 </div>
 
-                <button class="complaint-submit" id="submitComplaintButton" type="submit" disabled>Verify mobile number first</button>
-                <p class="form-note">SMS verification is required. Reports are sent to the EcoGuard server for the cleanup team.</p>
+                <button class="complaint-submit" id="submitComplaintButton" type="submit" disabled>Verify email first</button>
+                <p class="form-note">Gmail OTP verification is required. Reports are sent to the EcoGuard server for the cleanup team.</p>
                 <p class="complaint-feedback" id="complaintFeedback" role="status" aria-live="polite"></p>
             </form>
 
@@ -239,7 +238,7 @@
             <div class="complaint-list-heading">
                 <div>
                     <h3>My Submitted Complaints</h3>
-                    <p>Records saved on this device</p>
+                    <p>Your reports submitted to EcoGuard</p>
                 </div>
                 <button type="button" class="clear-complaints" id="clearComplaints">Clear My Records</button>
             </div>
@@ -272,7 +271,7 @@
             <button type="button" class="auth-close" id="closeAuthDialog" aria-label="Close">×</button>
             <span class="eyebrow">YOUR ECOGUARD ACCOUNT</span>
             <h2 id="authDialogTitle">Welcome back</h2>
-            <p class="auth-intro">Sign in to verify your phone and send environmental reports.</p>
+            <p class="auth-intro">Sign in to verify your email and send environmental reports.</p>
             <div class="auth-tabs" role="tablist" aria-label="Account access">
                 <button type="button" id="loginTab" class="is-active" role="tab" aria-selected="true">Log in</button>
                 <button type="button" id="signupTab" role="tab" aria-selected="false">Sign up</button>
@@ -292,6 +291,6 @@
         </div>
     </dialog>
 
-    <script src="script.js"></script>
+    <script src="script.js?v=20261206-server-delete"></script>
 </body>
 </html>

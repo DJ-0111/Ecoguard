@@ -2,6 +2,51 @@
 
 console.log("Welcome to EcoGuard!");
 
+// Delete the signed-in user's server reports and the matching local cache.
+document.addEventListener("click", async function (event) {
+    const button = event.target.closest("#clearComplaints");
+    if (!button) return;
+
+    const originalText = button.textContent;
+    button.disabled = true;
+    button.textContent = "Deleting records...";
+    const feedback = document.getElementById("complaintFeedback");
+    try {
+        const isLocalHost = ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname);
+        const apiBase = isLocalHost && window.location.port !== "3002"
+            ? `${window.location.protocol}//127.0.0.1:3002`
+            : window.location.origin;
+        const response = await fetch(`${apiBase}/api/complaints/mine`, {
+            method: "DELETE",
+            credentials: "include"
+        });
+        const result = await response.json().catch(() => ({}));
+        if (response.status === 401) {
+            feedback.textContent = "Please log in again to delete your submitted reports.";
+            document.getElementById("openLoginButton")?.click();
+            return;
+        }
+        if (!response.ok) throw new Error(result.error || `Could not delete reports (HTTP ${response.status}).`);
+
+        localStorage.removeItem("ecoguard_complaints_v1");
+        const list = document.getElementById("complaintList");
+        if (list) list.innerHTML = '<p class="empty-complaints">No submitted complaints.</p>';
+        ["complaintTotal", "complaintPending", "dashComplaintTotal", "dashPending", "dashResolved"].forEach((id) => {
+            const value = document.getElementById(id);
+            if (value) value.textContent = "0";
+        });
+        const ring = document.getElementById("complaintRing");
+        if (ring) ring.style.background = "conic-gradient(#eac66b 0deg 360deg)";
+        if (feedback) feedback.textContent = `${result.deletedCount || 0} submitted report(s) deleted from your account and the cleanup team queue.`;
+    } catch (error) {
+        console.error("Could not clear saved complaints:", error);
+        if (feedback) feedback.textContent = error.message || "Could not delete your reports. Please try again.";
+    } finally {
+        button.disabled = false;
+        button.textContent = originalText;
+    }
+});
+
 document.addEventListener("DOMContentLoaded", function () {
     console.log("EcoGuard website loaded successfully.");
 
@@ -10,10 +55,12 @@ document.addEventListener("DOMContentLoaded", function () {
     const loginForm = document.getElementById("loginForm");
     const signupForm = document.getElementById("signupForm");
     let currentUser = null;
-    // Live Server serves only the page; route its API calls to EcoGuard's backend.
-    // When the backend serves the page itself, keep requests same-origin.
-    const authApiBase = window.location.port === "3000"
-        ? `${window.location.protocol}//127.0.0.1:3002`
+    // Local static previews (Live Server, file://, etc.) need to reach the API
+    // server directly. Deployed sites and the backend's own page stay same-origin.
+    const isLocalHost = ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname);
+    const isBackendOrigin = window.location.port === "3002";
+    const authApiBase = isLocalHost && !isBackendOrigin
+        ? `${window.location.protocol === "file:" ? "http:" : window.location.protocol}//127.0.0.1:3002`
         : window.location.origin;
     const apiUrl = (path) => `${authApiBase}${path}`;
 
@@ -43,7 +90,7 @@ document.addEventListener("DOMContentLoaded", function () {
             const submitButton = document.getElementById("submitComplaintButton");
             if (submitButton) {
                 submitButton.disabled = true;
-                submitButton.textContent = "Log in and verify your mobile";
+                submitButton.textContent = "Log in and verify your email";
             }
         }
     }
@@ -183,6 +230,12 @@ document.addEventListener("DOMContentLoaded", function () {
             // Keep the coordinates from the weather response if reverse geocoding is unavailable.
         }
         data.locationLabel = locationLabel;
+        const complaintLocation = document.getElementById("complaintLocation");
+        const complaintLocationStatus = document.getElementById("locationStatus");
+        if (complaintLocation && (!complaintLocation.value.trim() || complaintLocation.value.startsWith("GPS:"))) {
+            complaintLocation.value = locationLabel || `GPS: ${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
+            if (complaintLocationStatus) complaintLocationStatus.textContent = `Current location detected: ${complaintLocation.value}`;
+        }
 
         const aqi = Math.round(data.aqi);
         const aqiState = `${describeAqi(aqi)} · model estimate · US AQI`;
@@ -209,6 +262,23 @@ document.addEventListener("DOMContentLoaded", function () {
         environmentStatus.textContent = `Updated ${localTime} · Source: Open-Meteo / CAMS · Model data, not a street sensor.`;
     }
 
+    function applyGpsPositionToComplaint(position) {
+        const latitude = position.coords.latitude.toFixed(6);
+        const longitude = position.coords.longitude.toFixed(6);
+        const complaintLatitude = document.getElementById("complaintLatitude");
+        const complaintLongitude = document.getElementById("complaintLongitude");
+        const complaintLocation = document.getElementById("complaintLocation");
+        const status = document.getElementById("locationStatus");
+        if (!complaintLatitude || !complaintLongitude) return;
+
+        complaintLatitude.value = latitude;
+        complaintLongitude.value = longitude;
+        if (complaintLocation && !complaintLocation.value.trim()) {
+            complaintLocation.value = `GPS: ${latitude}, ${longitude}`;
+        }
+        if (status) status.textContent = `Current location added: ${latitude}, ${longitude}`;
+    }
+
     function refreshEnvironmentalData() {
         environmentRefreshButton.disabled = true;
         environmentStatus.textContent = "Requesting your browser location…";
@@ -220,6 +290,8 @@ document.addEventListener("DOMContentLoaded", function () {
             return;
         }
         navigator.geolocation.getCurrentPosition(async (position) => {
+            // Reuse the page-load location fix in the complaint form.
+            applyGpsPositionToComplaint(position);
             try {
                 await loadEnvironmentAt(position.coords.latitude, position.coords.longitude);
             } catch (error) {
@@ -235,6 +307,12 @@ document.addEventListener("DOMContentLoaded", function () {
                 ? "Location permission was denied. Allow location for this site, then refresh."
                 : "Could not read your location. Check device location settings and retry.";
             environmentStatus.classList.add("is-error");
+            const complaintLocationStatus = document.getElementById("locationStatus");
+            if (complaintLocationStatus) {
+                complaintLocationStatus.textContent = error.code === error.PERMISSION_DENIED
+                    ? "Location permission is blocked for this site. Allow it in Chrome Site settings, then reload."
+                    : "Could not get GPS automatically. Click Use my current location to retry, or enter a landmark.";
+            }
             environmentRefreshButton.disabled = false;
         }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 5 * 60 * 1000 });
     }
@@ -321,7 +399,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         teamStatus.textContent = `${data.reports.length} report(s) received by the EcoGuard server.`;
                         reportList.innerHTML = data.reports.length ? data.reports.map(report => `
                             <article class="team-report-card"><div class="team-report-heading"><div><strong>${escapeHTML(report.category)}</strong><span>${escapeHTML(report.id)} · ${escapeHTML(new Date(report.date).toLocaleString())}</span></div><b>${escapeHTML(report.status)}</b></div>
-                            <p>${escapeHTML(report.description)}</p><p><strong>Reporter:</strong> ${escapeHTML(report.name)} · ${escapeHTML(report.phone)}</p><p><strong>Location:</strong> ${escapeHTML(report.location)}</p>
+                            <p>${escapeHTML(report.description)}</p><p><strong>Reporter:</strong> ${escapeHTML(report.name)} · ${escapeHTML(report.contactEmail || report.email || "")}</p><p><strong>Location:</strong> ${escapeHTML(report.location)}</p>
                             ${report.latitude !== null && report.longitude !== null ? `<a href="https://maps.google.com/?q=${encodeURIComponent(report.latitude)},${encodeURIComponent(report.longitude)}" target="_blank" rel="noopener noreferrer" class="team-map-link">📍 Open GPS location in Maps</a>` : ""}
                             ${report.photo ? `<img class="team-report-photo" src="${report.photo}" alt="Photo attached to ${escapeHTML(report.id)}">` : "<p>No photo attached</p>"}</article>`).join("") : '<p class="empty-complaints">No reports have been submitted yet.</p>';
                     } catch (error) {
@@ -391,7 +469,6 @@ document.addEventListener("DOMContentLoaded", function () {
     const complaintFeedback = document.getElementById("complaintFeedback");
     const complaintTotal = document.getElementById("complaintTotal");
     const complaintPending = document.getElementById("complaintPending");
-    const clearComplaintsButton = document.getElementById("clearComplaints");
     const STORAGE_KEY = "ecoguard_complaints_v1";
 
     function getComplaints() {
@@ -460,7 +537,7 @@ document.addEventListener("DOMContentLoaded", function () {
         `).join("");
     }
 
-    const phoneInput = document.getElementById("complaintPhone");
+    const emailInput = document.getElementById("complaintEmail");
     const otpInput = document.getElementById("otpCode");
     const sendOtpButton = document.getElementById("sendOtpButton");
     const verifyOtpButton = document.getElementById("verifyOtpButton");
@@ -475,7 +552,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const locationStatus = document.getElementById("locationStatus");
     const latitudeInput = document.getElementById("complaintLatitude");
     const longitudeInput = document.getElementById("complaintLongitude");
-    let verifiedPhone = "";
+    let verifiedEmail = "";
     let photoData = "";
 
     categoryInput.addEventListener("change", () => {
@@ -524,25 +601,28 @@ document.addEventListener("DOMContentLoaded", function () {
 
     locationButton.addEventListener("click", () => {
         if (!navigator.geolocation) {
-            locationStatus.textContent = "GPS is not available in this browser. Enter a landmark manually.";
+            locationStatus.textContent = "Location is unavailable. Open this page on localhost/HTTPS, allow browser location access, or enter a landmark.";
+            return;
+        }
+        if (!window.isSecureContext) {
+            locationStatus.textContent = "Browser location requires localhost or HTTPS. Open EcoGuard at http://localhost:3002 or enter a landmark.";
             return;
         }
         locationButton.disabled = true;
-        locationStatus.textContent = "Getting your location… Allow location access when your browser asks.";
+        locationStatus.textContent = "Finding your location… Allow location access if your browser asks.";
         navigator.geolocation.getCurrentPosition((position) => {
-            const latitude = position.coords.latitude.toFixed(6);
-            const longitude = position.coords.longitude.toFixed(6);
-            latitudeInput.value = latitude;
-            longitudeInput.value = longitude;
-            if (!document.getElementById("complaintLocation").value.trim()) {
-                document.getElementById("complaintLocation").value = `GPS: ${latitude}, ${longitude}`;
-            }
-            locationStatus.textContent = `GPS location added: ${latitude}, ${longitude}`;
+            applyGpsPositionToComplaint(position);
             locationButton.disabled = false;
         }, (error) => {
-            locationStatus.textContent = error.code === error.PERMISSION_DENIED ? "Location permission was denied. Enter the area or landmark manually." : "Could not get GPS. Enter the area or landmark manually.";
+            if (error.code === error.PERMISSION_DENIED) {
+                locationStatus.textContent = "Location blocked. In Chrome, click the icon beside the address bar → Site settings → Location → Allow, then retry.";
+            } else if (error.code === error.POSITION_UNAVAILABLE) {
+                locationStatus.textContent = "Device location is unavailable. Turn on Windows Location services and check Wi-Fi, or enter a landmark.";
+            } else {
+                locationStatus.textContent = "Location request timed out. Turn on Windows Location services and try again, or enter a landmark.";
+            }
             locationButton.disabled = false;
-        }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+        }, { enableHighAccuracy: false, timeout: 25000, maximumAge: 120000 });
     });
 
     function setOtpMessage(message, isError = false) {
@@ -551,8 +631,8 @@ document.addEventListener("DOMContentLoaded", function () {
         otpStatus.style.color = isError ? "#ff9b9b" : "#65db8f";
     }
 
-    function normalizePhone(value) {
-        return value.replace(/[\s()-]/g, "");
+    function normalizeEmail(value) {
+        return value.trim().toLowerCase();
     }
 
     async function callOtpApi(endpoint, payload) {
@@ -573,35 +653,37 @@ document.addEventListener("DOMContentLoaded", function () {
         return data;
     }
 
-    if (phoneInput) {
-        phoneInput.addEventListener("input", function () {
-            verifiedPhone = "";
+    if (emailInput) {
+        emailInput.addEventListener("input", function () {
+            verifiedEmail = "";
             if (submitComplaintButton) {
                 submitComplaintButton.disabled = true;
-                submitComplaintButton.textContent = "Verify mobile number first";
+                submitComplaintButton.textContent = "Verify email first";
             }
             if (verifyOtpButton) verifyOtpButton.disabled = true;
+            if (verifyOtpButton) verifyOtpButton.textContent = "Verify OTP";
             if (otpInput) otpInput.value = "";
-            setOtpMessage("Phone number changed. Please request a new OTP.");
+            setOtpMessage("Email address changed. Please request a new OTP.");
         });
     }
 
     if (sendOtpButton) {
         sendOtpButton.addEventListener("click", async function () {
-            const phone = normalizePhone(phoneInput.value.trim());
-            if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
-                setOtpMessage("Enter a valid phone number with country code, e.g. +919876543210.", true);
-                phoneInput.focus();
+            const email = normalizeEmail(emailInput.value);
+            if (!/^[^\s@]+@gmail\.com$/i.test(email)) {
+                setOtpMessage("Enter a valid Gmail address ending in @gmail.com.", true);
+                emailInput.focus();
                 return;
             }
 
             sendOtpButton.disabled = true;
             if (verifyOtpButton) verifyOtpButton.disabled = true;
             if (otpInput) otpInput.value = "";
-            setOtpMessage("Sending SMS OTP...");
+            setOtpMessage("Sending email OTP...");
             try {
-                await callOtpApi("/api/otp/send", { phone });
-                setOtpMessage("OTP sent by SMS. It may take a few moments to arrive.");
+                await callOtpApi("/api/otp/send", { email });
+                setOtpMessage("OTP sent. Enter the newest 6-digit code; it will verify automatically. Check Spam if needed.");
+                verifyOtpButton.textContent = "Verify OTP";
                 verifyOtpButton.disabled = false;
                 otpInput.focus();
             } catch (error) {
@@ -612,32 +694,46 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    if (verifyOtpButton) {
-        verifyOtpButton.addEventListener("click", async function () {
-            const phone = normalizePhone(phoneInput.value.trim());
+    let isVerifyingEmailOtp = false;
+    async function verifyComplaintEmailOtp() {
+            if (isVerifyingEmailOtp) return;
+            const email = normalizeEmail(emailInput.value);
             const code = otpInput.value.trim();
-            if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
-                setOtpMessage("Enter a valid mobile number first.", true);
+            if (!/^[^\s@]+@gmail\.com$/i.test(email)) {
+                setOtpMessage("Enter a valid Gmail address first.", true);
                 return;
             }
             if (!/^\d{6}$/.test(code)) {
-                setOtpMessage("Enter the 6-digit OTP received by SMS.", true);
+                setOtpMessage("Enter the 6-digit OTP received by email.", true);
                 otpInput.focus();
                 return;
             }
 
+            isVerifyingEmailOtp = true;
             verifyOtpButton.disabled = true;
             setOtpMessage("Verifying OTP...");
             try {
-                await callOtpApi("/api/otp/verify", { phone, code });
-                verifiedPhone = phone;
-                setOtpMessage("Mobile number verified successfully.");
+                await callOtpApi("/api/otp/verify", { email, code });
+                verifiedEmail = email;
+                setOtpMessage("Gmail address verified successfully.");
+                verifyOtpButton.textContent = "Email verified ✓";
                 submitComplaintButton.disabled = false;
                 submitComplaintButton.textContent = "Submit Complaint →";
             } catch (error) {
                 setOtpMessage(error.message, true);
             } finally {
-                verifyOtpButton.disabled = false;
+                isVerifyingEmailOtp = false;
+                verifyOtpButton.disabled = Boolean(verifiedEmail);
+            }
+    }
+
+    if (verifyOtpButton) {
+        verifyOtpButton.addEventListener("click", verifyComplaintEmailOtp);
+    }
+    if (otpInput) {
+        otpInput.addEventListener("input", () => {
+            if (/^\d{6}$/.test(otpInput.value.trim()) && !verifiedEmail) {
+                verifyComplaintEmailOtp();
             }
         });
     }
@@ -649,16 +745,16 @@ document.addEventListener("DOMContentLoaded", function () {
             if (!complaintForm.reportValidity()) return;
 
             const formData = new FormData(complaintForm);
-            const phone = normalizePhone(String(formData.get("phone") || "").trim());
-            if (!verifiedPhone || phone !== verifiedPhone) {
-                setOtpMessage("Please verify this mobile number before submitting the complaint.", true);
+            const email = normalizeEmail(String(formData.get("email") || ""));
+            if (!verifiedEmail || email !== verifiedEmail) {
+                setOtpMessage("Please verify this Gmail address before submitting the complaint.", true);
                 return;
             }
 
             const newComplaint = {
                 id: "EG-" + Date.now().toString().slice(-8),
                 name: String(formData.get("name")).trim(),
-                phone: phone,
+                email: email,
                 category: String(formData.get("category")).trim(),
                 location: String(formData.get("location")).trim(),
                 description: String(formData.get("description")).trim(),
@@ -701,11 +797,11 @@ document.addEventListener("DOMContentLoaded", function () {
                 latitudeInput.value = "";
                 longitudeInput.value = "";
                 locationStatus.textContent = "Add a landmark or use GPS so the cleanup team can find the spot.";
-                verifiedPhone = "";
+                verifiedEmail = "";
                 submitComplaintButton.disabled = true;
-                submitComplaintButton.textContent = "Verify mobile number first";
+                submitComplaintButton.textContent = "Verify email first";
                 verifyOtpButton.disabled = true;
-                setOtpMessage("Verify your mobile number before submitting.");
+                setOtpMessage("Verify your Gmail address before submitting.");
                 complaintFeedback.textContent = "Report received by the EcoGuard server. The team can now review it. Your ID is " + newComplaint.id;
                 renderComplaints();
                 updateDashboardStats();
@@ -717,21 +813,12 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    if (clearComplaintsButton) {
-        clearComplaintsButton.addEventListener("click", function () {
-            const complaints = getComplaints();
-            if (complaints.length === 0) {
-                if (complaintFeedback) complaintFeedback.textContent = "There are no records to clear.";
-                return;
-            }
-
-            if (window.confirm("Are you sure you want to delete all complaint records saved on this browser?")) {
-                localStorage.removeItem(STORAGE_KEY);
-                if (complaintFeedback) complaintFeedback.textContent = "Your local complaint records have been cleared.";
-                renderComplaints();
-            }
-        });
-    }
+    window.addEventListener("storage", (event) => {
+        if (event.key === STORAGE_KEY || event.key === null) {
+            renderComplaints();
+            updateDashboardStats();
+        }
+    });
 
     function updateDashboardStats() {
         const records = getComplaints();

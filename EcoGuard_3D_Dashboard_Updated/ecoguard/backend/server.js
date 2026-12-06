@@ -4,7 +4,7 @@ require("dotenv").config({ path: path.join(__dirname, ".env") });
 const express = require("express");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
-const twilio = require("twilio");
+const nodemailer = require("nodemailer");
 const fs = require("fs/promises");
 const crypto = require("crypto");
 const { promisify } = require("util");
@@ -14,18 +14,17 @@ const PORT = Number(process.env.PORT || 3002);
 app.set("trust proxy", 1);
 
 app.use(helmet({ contentSecurityPolicy: false }));
-// The project can be previewed with VS Code Live Server (port 3000) while
-// its API runs on port 3002. Allow that local preview to use the API and its
-// HttpOnly session cookie; production requests stay same-origin.
+// Local static previews use a separate port from the API. Allow local browser
+// origins to use the API and its HttpOnly session cookie; production stays same-origin.
 app.use((req, res, next) => {
     const origin = req.get("origin");
-    const localPreview = origin && /^http:\/\/(localhost|127\.0\.0\.1):3000$/.test(origin);
+    const localPreview = origin && /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(origin);
     if (localPreview) {
         res.set("Access-Control-Allow-Origin", origin);
         res.set("Access-Control-Allow-Credentials", "true");
         res.set("Vary", "Origin");
         res.set("Access-Control-Allow-Headers", "Content-Type, X-Team-Key");
-        res.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+        res.set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
         if (req.method === "OPTIONS") return res.sendStatus(204);
     }
     next();
@@ -38,7 +37,8 @@ const userStore = path.join(dataDirectory, "users.json");
 const scrypt = promisify(crypto.scrypt);
 const sessionLifetimeSeconds = 60 * 60 * 24 * 7;
 const authSessions = new Map();
-const verifiedPhoneSessions = new Map();
+const verifiedEmailSessions = new Map();
+const pendingEmailOtps = new Map();
 const reportLimiter = rateLimit({
     windowMs: 60 * 60 * 1000,
     limit: 20,
@@ -53,6 +53,8 @@ const environmentCache = new Map();
 const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 10,
+    // Count failed logins toward the limit, but do not penalize successful use.
+    skipSuccessfulRequests: true,
     standardHeaders: "draft-7",
     legacyHeaders: false,
     message: { error: "Too many login attempts. Please wait and try again." }
@@ -158,6 +160,21 @@ function writeComplaint(report) {
     });
     complaintWriteQueue = write.catch(() => {});
     return write;
+}
+
+function deleteComplaintsForUser(userId) {
+    const deletion = complaintWriteQueue.then(async () => {
+        const reports = await readComplaints();
+        const remaining = reports.filter(report => report.userId !== userId);
+        const deletedCount = reports.length - remaining.length;
+        if (deletedCount > 0) {
+            await fs.mkdir(path.dirname(complaintStore), { recursive: true });
+            await fs.writeFile(complaintStore, JSON.stringify(remaining, null, 2), "utf8");
+        }
+        return deletedCount;
+    });
+    complaintWriteQueue = deletion.catch(() => {});
+    return deletion;
 }
 
 function validTeamKey(provided) {
@@ -291,50 +308,61 @@ app.get("/api/environment/current", environmentLimiter, async (req, res) => {
     }
 });
 
-const otpLimiter = rateLimit({
+const otpSendLimiter = rateLimit({
     windowMs: 10 * 60 * 1000,
     limit: 5,
     standardHeaders: "draft-7",
     legacyHeaders: false,
-    message: { error: "Too many OTP requests. Please wait 10 minutes and try again." }
+    message: { error: "Too many OTP emails. Wait 10 minutes before requesting another code." }
+});
+const otpVerifyLimiter = rateLimit({
+    windowMs: 10 * 60 * 1000,
+    limit: 10,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: { error: "Too many OTP checks. Wait 10 minutes, then request a fresh code." }
 });
 
-function getTwilioClient() {
-    const { TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN } = process.env;
-    if (!TWILIO_ACCOUNT_SID || !TWILIO_AUTH_TOKEN) {
-        throw new Error("SMS service is not configured. Add Twilio credentials in the .env file.");
+function validEmail(email) {
+    return typeof email === "string" && email.length <= 254 && /^[^\s@]+@gmail\.com$/i.test(email);
+}
+
+function emailOtpKey(userId, email) {
+    // Bind verification to the signed-in account and address. Request IPs can
+    // differ between calls when a local proxy changes IPv4/IPv6 representation.
+    return `${userId}:${email.trim().toLowerCase()}`;
+}
+
+function getMailTransport() {
+    const { GMAIL_USER, GMAIL_APP_PASSWORD } = process.env;
+    if (!GMAIL_USER || !GMAIL_APP_PASSWORD) {
+        throw new Error("Gmail is not configured. Add GMAIL_USER and GMAIL_APP_PASSWORD to backend/.env.");
     }
-    return twilio(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN);
-}
-
-function getVerifyServiceSid() {
-    const sid = process.env.TWILIO_VERIFY_SERVICE_SID;
-    if (!sid) throw new Error("Twilio Verify Service SID is missing in the .env file.");
-    return sid;
-}
-
-function validPhone(phone) {
-    return typeof phone === "string" && /^\+[1-9]\d{7,14}$/.test(phone);
+    return nodemailer.createTransport({
+        service: "gmail",
+        auth: { user: GMAIL_USER.trim(), pass: GMAIL_APP_PASSWORD.replace(/\s/g, "") }
+    });
 }
 
 app.post("/api/complaints", requireAuth, reportLimiter, async (req, res) => {
-    const { name, phone, category, location, description } = req.body || {};
+    const { name, email, category, location, description } = req.body || {};
     const photo = req.body && req.body.photo;
     const latitudeRaw = String(req.body && req.body.latitude || "").trim();
     const longitudeRaw = String(req.body && req.body.longitude || "").trim();
     const latitude = Number(latitudeRaw);
     const longitude = Number(longitudeRaw);
 
-    if (typeof name !== "string" || !name.trim() || name.length > 60 || !validPhone(phone) ||
+    if (typeof name !== "string" || !name.trim() || name.length > 60 || !validEmail(email) ||
         !allowedCategories.has(category) || typeof location !== "string" || !location.trim() || location.length > 300 ||
         typeof description !== "string" || !description.trim() || description.length > 1000) {
         return res.status(400).json({ error: "Please check the required report details and try again." });
     }
-    const verificationKey = `${req.user.id}:${req.ip}:${phone.trim()}`;
-    const verifiedUntil = verifiedPhoneSessions.get(verificationKey) || 0;
+    const normalizedEmail = email.trim().toLowerCase();
+    const verificationKey = emailOtpKey(req.user.id, normalizedEmail);
+    const verifiedUntil = verifiedEmailSessions.get(verificationKey) || 0;
     if (verifiedUntil < Date.now()) {
-        verifiedPhoneSessions.delete(verificationKey);
-        return res.status(403).json({ error: "Verify this mobile number with SMS OTP before sending a report." });
+        verifiedEmailSessions.delete(verificationKey);
+        return res.status(403).json({ error: "Verify this Gmail address with email OTP before sending a report." });
     }
     if (category === "Garbage Management" && (typeof photo !== "string" || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo))) {
         return res.status(400).json({ error: "Please attach a photo for a garbage report." });
@@ -347,7 +375,7 @@ app.post("/api/complaints", requireAuth, reportLimiter, async (req, res) => {
     const report = {
         id: "EG-" + Date.now().toString().slice(-8) + "-" + crypto.randomBytes(2).toString("hex").toUpperCase(),
         name: req.user.name, email: req.user.email, userId: req.user.id,
-        phone: phone.trim(), category, location: location.trim(), description: description.trim(),
+        contactEmail: normalizedEmail, category, location: location.trim(), description: description.trim(),
         latitude: hasCoordinates ? latitude : null,
         longitude: hasCoordinates ? longitude : null,
         photo: photo || "",
@@ -356,11 +384,21 @@ app.post("/api/complaints", requireAuth, reportLimiter, async (req, res) => {
     };
     try {
         await writeComplaint(report);
-        verifiedPhoneSessions.delete(verificationKey);
+        verifiedEmailSessions.delete(verificationKey);
         return res.status(201).json({ success: true, id: report.id, message: "Report received by the EcoGuard server." });
     } catch (error) {
         console.error("Complaint save error:", error.message);
         return res.status(500).json({ error: "The report could not be saved. Please try again." });
+    }
+});
+
+app.delete("/api/complaints/mine", requireAuth, reportLimiter, async (req, res) => {
+    try {
+        const deletedCount = await deleteComplaintsForUser(req.user.id);
+        return res.json({ success: true, deletedCount, message: "Your submitted reports have been deleted." });
+    } catch (error) {
+        console.error("User report deletion error:", error.message);
+        return res.status(500).json({ error: "Your reports could not be deleted. Please try again." });
     }
 });
 
@@ -381,61 +419,50 @@ app.get("/api/team/complaints", async (req, res) => {
     }
 });
 
-app.post("/api/otp/send", requireAuth, otpLimiter, async (req, res) => {
-    const phone = String(req.body.phone || "").trim();
-    if (!validPhone(phone)) {
-        return res.status(400).json({ error: "Enter a valid phone number with country code, e.g. +919876543210." });
+app.post("/api/otp/send", requireAuth, otpSendLimiter, async (req, res) => {
+    const email = String(req.body.email || "").trim().toLowerCase();
+    if (!validEmail(email)) {
+        return res.status(400).json({ error: "Enter a valid Gmail address ending in @gmail.com." });
     }
-
+    const key = emailOtpKey(req.user.id, email);
+    const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
     try {
-        const client = getTwilioClient();
-        const verification = await client.verify.v2
-            .services(getVerifyServiceSid())
-            .verifications.create({ to: phone, channel: "sms" });
-
-        if (verification.status !== "pending") {
-            return res.status(502).json({ error: "SMS verification could not be started. Please try again." });
-        }
-        return res.json({ success: true, message: "OTP sent." });
+        await getMailTransport().sendMail({
+            from: `EcoGuard <${process.env.GMAIL_USER}>`, to: email,
+            subject: "Your EcoGuard verification code",
+            text: `Your EcoGuard email verification code is ${code}. It expires in 10 minutes. If you did not request it, ignore this email.`,
+            html: `<p>Your EcoGuard email verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${code}</p><p>This code expires in 10 minutes. If you did not request it, ignore this email.</p>`
+        });
+        pendingEmailOtps.set(key, { hash: crypto.createHash("sha256").update(code).digest("hex"), expiresAt: Date.now() + 10 * 60 * 1000, attempts: 0 });
+        return res.json({ success: true, message: "OTP sent to Gmail." });
     } catch (error) {
-        console.error("OTP send error:", error.code || "", error.message);
-        let message = "Twilio could not send the SMS. Check the Twilio Console logs and SMS permissions.";
-        if (error.message && error.message.includes("not configured")) message = error.message;
-        else if (error.message && error.message.includes("missing in the .env")) message = error.message;
-        else if (error.code === 60200) message = "Twilio rejected the phone number. Use international format, e.g. +919876543210.";
-        else if (error.code === 60203) message = "Twilio trial limit reached or destination number is not verified. Check your Twilio account.";
-        else if (error.code === 20404) message = "Twilio Verify Service SID was not found. Check TWILIO_VERIFY_SERVICE_SID in .env.";
-        return res.status(502).json({ error: message });
+        console.error("Email OTP send error:", error.message);
+        return res.status(502).json({ error: error.message.includes("not configured") ? error.message : "Gmail could not send the OTP. Check the Gmail app password and try again." });
     }
 });
 
-app.post("/api/otp/verify", requireAuth, otpLimiter, async (req, res) => {
-    const phone = String(req.body.phone || "").trim();
+app.post("/api/otp/verify", requireAuth, otpVerifyLimiter, async (req, res) => {
+    const email = String(req.body.email || "").trim().toLowerCase();
     const code = String(req.body.code || "").trim();
-
-    if (!validPhone(phone) || !/^\d{6}$/.test(code)) {
-        return res.status(400).json({ error: "Enter a valid mobile number and 6-digit OTP." });
+    if (!validEmail(email) || !/^\d{6}$/.test(code)) {
+        return res.status(400).json({ error: "Enter a valid Gmail address and 6-digit OTP." });
     }
-
-    try {
-        const client = getTwilioClient();
-        const result = await client.verify.v2
-            .services(getVerifyServiceSid())
-            .verificationChecks.create({ to: phone, code });
-
-        if (result.status === "approved") {
-            verifiedPhoneSessions.set(`${req.user.id}:${req.ip}:${phone}`, Date.now() + 10 * 60 * 1000);
-            return res.json({ success: true, verified: true, message: "Mobile number verified." });
-        }
-        return res.status(400).json({ error: "Incorrect or expired OTP. Please try again or request a new OTP." });
-    } catch (error) {
-        console.error("OTP verify error:", error.code || "", error.message);
-        let message = "OTP verification failed. Check Twilio settings or request a new OTP.";
-        if (error.message && error.message.includes("not configured")) message = error.message;
-        else if (error.message && error.message.includes("missing in the .env")) message = error.message;
-        else if (error.code === 20404) message = "Twilio Verify Service SID was not found. Check TWILIO_VERIFY_SERVICE_SID in .env.";
-        return res.status(400).json({ error: message });
+    const key = emailOtpKey(req.user.id, email);
+    const pending = pendingEmailOtps.get(key);
+    if (!pending || pending.expiresAt < Date.now()) {
+        pendingEmailOtps.delete(key);
+        return res.status(400).json({ error: "OTP expired or not requested. Request a new OTP." });
     }
+    const suppliedHash = crypto.createHash("sha256").update(code).digest();
+    const expectedHash = Buffer.from(pending.hash, "hex");
+    pending.attempts++;
+    if (!crypto.timingSafeEqual(suppliedHash, expectedHash)) {
+        if (pending.attempts >= 5) pendingEmailOtps.delete(key);
+        return res.status(400).json({ error: "Incorrect OTP. Check your email and try again." });
+    }
+    pendingEmailOtps.delete(key);
+    verifiedEmailSessions.set(key, Date.now() + 10 * 60 * 1000);
+    return res.json({ success: true, verified: true, message: "Gmail address verified." });
 });
 
 // Serve the existing front-end. Keep the old misspelled URL as an alias so

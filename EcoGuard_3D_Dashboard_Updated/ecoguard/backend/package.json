@@ -2,7 +2,7 @@
   "name": "ecoguard",
   "version": "1.0.0",
   "private": true,
-  "description": "EcoGuard environmental complaint portal with SMS OTP verification",
+  "description": "EcoGuard environmental complaint portal with Gmail OTP verification",
   "main": "server.js",
   "engines": {
     "node": ">=18"
@@ -16,6 +16,6 @@
     "express": "^4.21.2",
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
-    "twilio": "^5.4.0"
+    "nodemailer": "^10.6.3"
   }
 }
