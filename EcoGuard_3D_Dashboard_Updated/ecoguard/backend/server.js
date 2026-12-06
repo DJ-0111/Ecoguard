@@ -62,6 +62,7 @@ const authLimiter = rateLimit({
 
 app.get("/api/health", (req, res) => res.json({
     status: "ok",
+    build: process.env.RAILWAY_GIT_COMMIT_SHA || "gmail-otp",
     emailOtp: "gmail",
     emailOtpConfigured: Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD)
 }));
