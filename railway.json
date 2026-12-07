@@ -1,10 +1,10 @@
 {
   "$schema": "https://railway.com/railway.schema.json",
   "build": {
-    "buildCommand": "npm --prefix EcoGuard_3D_Dashboard_Updated/ecoguard/backend ci --omit=dev"
+    "buildCommand": "npm run build"
   },
   "deploy": {
-    "startCommand": "node EcoGuard_3D_Dashboard_Updated/ecoguard/backend/server.js",
+    "startCommand": "npm start",
     "healthcheckPath": "/api/health",
     "healthcheckTimeout": 120
   }
