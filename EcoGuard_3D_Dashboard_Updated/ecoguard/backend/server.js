@@ -64,7 +64,7 @@ app.get("/api/health", (req, res) => res.json({
     status: "ok",
     build: process.env.RAILWAY_GIT_COMMIT_SHA || "gmail-otp",
     emailOtp: "gmail",
-    emailOtpConfigured: Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD)
+    emailOtpConfigured: Boolean(process.env.RESEND_API_KEY || (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD))
 }));
 const environmentLimiter = rateLimit({
     windowMs: 60 * 60 * 1000,
@@ -424,6 +424,27 @@ app.get("/api/team/complaints", async (req, res) => {
     }
 });
 
+async function sendOtpEmail(to, code) {
+    const subject = "Your EcoGuard verification code";
+    const text = `Your EcoGuard email verification code is ${code}. It expires in 10 minutes. If you did not request it, ignore this email.`;
+    const html = `<p>Your EcoGuard email verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${code}</p><p>This code expires in 10 minutes. If you did not request it, ignore this email.</p>`;
+    // Railway blocks outbound SMTP on many plans, so prefer an HTTPS email API.
+    if (process.env.RESEND_API_KEY) {
+        const from = process.env.RESEND_FROM || "EcoGuard <onboarding@resend.dev>";
+        const response = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { "Authorization": `Bearer ${process.env.RESEND_API_KEY.trim()}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ from, to: [to], subject, text, html }),
+            signal: AbortSignal.timeout(15000)
+        });
+        if (!response.ok) {
+            throw new Error(`Resend error ${response.status}: ${(await response.text()).slice(0, 200)}`);
+        }
+        return;
+    }
+    await getMailTransport().sendMail({ from: `EcoGuard <${process.env.GMAIL_USER}>`, to, subject, text, html });
+}
+
 app.post("/api/otp/send", requireAuth, otpSendLimiter, async (req, res) => {
     const email = String(req.body.email || "").trim().toLowerCase();
     if (!validEmail(email)) {
@@ -432,17 +453,12 @@ app.post("/api/otp/send", requireAuth, otpSendLimiter, async (req, res) => {
     const key = emailOtpKey(req.user.id, email);
     const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
     try {
-        await getMailTransport().sendMail({
-            from: `EcoGuard <${process.env.GMAIL_USER}>`, to: email,
-            subject: "Your EcoGuard verification code",
-            text: `Your EcoGuard email verification code is ${code}. It expires in 10 minutes. If you did not request it, ignore this email.`,
-            html: `<p>Your EcoGuard email verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${code}</p><p>This code expires in 10 minutes. If you did not request it, ignore this email.</p>`
-        });
+        await sendOtpEmail(email, code);
         pendingEmailOtps.set(key, { hash: crypto.createHash("sha256").update(code).digest("hex"), expiresAt: Date.now() + 10 * 60 * 1000, attempts: 0 });
         return res.json({ success: true, message: "OTP sent to Gmail." });
     } catch (error) {
         console.error("Email OTP send error:", error.message);
-        return res.status(502).json({ error: error.message.includes("not configured") ? error.message : "Gmail could not send the OTP. Check the Gmail app password and try again." });
+        return res.status(502).json({ error: error.message.includes("not configured") ? error.message : "Could not send the OTP email. Please try again later." });
     }
 });
 
