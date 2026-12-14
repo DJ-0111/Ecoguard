@@ -64,7 +64,7 @@ app.get("/api/health", (req, res) => res.json({
     status: "ok",
     build: process.env.RAILWAY_GIT_COMMIT_SHA || "gmail-otp",
     emailOtp: "gmail",
-    emailOtpConfigured: Boolean(process.env.RESEND_API_KEY || (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD))
+    emailOtpConfigured: Boolean((process.env.BREVO_API_KEY && process.env.BREVO_SENDER_EMAIL) || process.env.RESEND_API_KEY || (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD))
 }));
 const environmentLimiter = rateLimit({
     windowMs: 60 * 60 * 1000,
@@ -429,6 +429,24 @@ async function sendOtpEmail(to, code) {
     const text = `Your EcoGuard email verification code is ${code}. It expires in 10 minutes. If you did not request it, ignore this email.`;
     const html = `<p>Your EcoGuard email verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${code}</p><p>This code expires in 10 minutes. If you did not request it, ignore this email.</p>`;
     // Railway blocks outbound SMTP on many plans, so prefer an HTTPS email API.
+    if (process.env.BREVO_API_KEY && process.env.BREVO_SENDER_EMAIL) {
+        const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+            method: "POST",
+            headers: { "api-key": process.env.BREVO_API_KEY.trim(), "Content-Type": "application/json", "accept": "application/json" },
+            body: JSON.stringify({
+                sender: { name: "EcoGuard", email: process.env.BREVO_SENDER_EMAIL.trim() },
+                to: [{ email: to }],
+                subject,
+                textContent: text,
+                htmlContent: html
+            }),
+            signal: AbortSignal.timeout(15000)
+        });
+        if (!response.ok) {
+            throw new Error(`Brevo error ${response.status}: ${(await response.text()).slice(0, 200)}`);
+        }
+        return;
+    }
     if (process.env.RESEND_API_KEY) {
         const from = process.env.RESEND_FROM || "EcoGuard <onboarding@resend.dev>";
         const response = await fetch("https://api.resend.com/emails", {
